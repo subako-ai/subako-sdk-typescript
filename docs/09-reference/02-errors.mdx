@@ -29,6 +29,7 @@ try {
 | ----- | ---- |
 | `UnauthorizedError` | The credential was missing, malformed, or refused — and a refresh did not settle it. |
 | `ForbiddenError` | The credential is valid and lacks the permission, or names another workspace. |
+| `AccessRevokedError` | A `ForbiddenError` an open session stream ends with when its credential no longer reaches the session. |
 | `NotFoundError` | No such thing, or the caller cannot see it. |
 | `InvalidRequestError` | The request itself needs changing. |
 | `ConflictError` | The state will not take it — a duplicate idempotency key, a sandbox still settling. |

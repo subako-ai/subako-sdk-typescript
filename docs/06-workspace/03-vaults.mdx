@@ -102,7 +102,7 @@ An origin is stored in its one spelling — the host in lowercase, the default p
 
 `static_bearer` is sent as it stands. `oauth` lets the broker refresh the token when it lapses, so a long session does not die with the credential.
 
-`header` sends each of its `headers` as the request header `name: value`; for a bearer token, that is `{ name: "authorization", value: "Bearer ..." }`. It holds 1 to 16 headers, each name at most once. A name is an HTTP token, compared without regard to case and stored in lowercase, and cannot be one the client or a proxy owns: `host`, `content-length`, `transfer-encoding`, `connection`, `keep-alive`, `te`, `trailer`, `upgrade`, or any `proxy-*`. A value is at most 8192 bytes of visible characters, with spaces or tabs only between them.
+`header` sends each of its `headers` as the request header `name: value`; for a bearer token, that is `{ name: "authorization", value: "Bearer ..." }`. It holds 1 to 16 headers, each name at most once. A name is an HTTP token, compared without regard to case and stored in lowercase, and cannot be one the client or a proxy owns: `host`, `content-length`, `transfer-encoding`, `connection`, `keep-alive`, `te`, `trailer`, `upgrade`, or any `proxy-*`. Nor can it be any `subako-*`: Subako sends those on a function's requests itself, as [Functions](/workspace/functions#requests-a-function-sends) describes. A value is at most 8192 bytes of visible characters, with spaces or tabs only between them.
 
 ## Connecting with OAuth
 

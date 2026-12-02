@@ -11,6 +11,7 @@ export type {
 	TokenSource,
 } from "./core.js";
 export {
+	AccessRevokedError,
 	ClientOutdatedError,
 	ConflictError,
 	ForbiddenError,

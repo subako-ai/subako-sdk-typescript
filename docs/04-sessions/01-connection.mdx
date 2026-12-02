@@ -139,11 +139,13 @@ A tool result or an approval whose call sits before the first event held joins n
 
 ## What happens when it drops
 
-The server tails the log forever, so the connection ends only when you end it.
+The server tails the log for as long as the caller can read it, so the connection ends when you end it or when that access ends.
 
 - **Opening the stream is a request like any other.** It is retried under `maxRetries` on the same terms, and a refusal such as a `404` fails the connection right away, with `ready` rejecting and `state.error` set.
 
 - **Once open, every close is followed by a wait and a fresh connection** carrying `Last-Event-ID`, whether the server closed cleanly or the connection dropped. The server opens every stream with a cursor frame naming where it starts, so a reconnect resumes from there even when the connection carried no event at all. The wait is the server's own `retry:` value when it sends one, else 3 seconds, doubling up to 30 seconds while reconnects keep failing and resetting as soon as an event arrives. After `maxReconnects` consecutive failed reconnects the status is `failed` and `state.error` holds the last failure. A reconnect the server refuses outright fails at once: a `404`, or a `401` that a freshly resolved token did not settle.
+
+- **An open stream outlives the token that opened it, but not the access behind it.** About once a minute the server checks the credential again, everything but its expiry. When the access token or the login behind it was revoked, the member lost the session, the key was revoked or expired, or a session token was revoked or its minter no longer stands (a member who no longer sees the workspace, a key that is no longer live), it ends the stream with an `access_revoked` frame, and a reconnect with the same credential would be refused. The connection then fails at once without reconnecting, `state.error` holding an `AccessRevokedError` (a `ForbiddenError` with status 403).
 
 - **A connection that failed can be opened again.** `reconnect()` starts the stream over from `lastSeq` on the same connection object — the same subscribers, the same log, the same clients — with the reconnect budget reset and `ready` a fresh promise that resolves when the stream is open. The tool clients the failure sent away register again once it is, as they would on a connection opened from scratch. In any other status, a closed connection included, it does nothing. Nothing calls it for you: it is what a "reconnect" button in a chat is wired to.
 

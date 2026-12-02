@@ -89,6 +89,17 @@ await subako.agents.publishVersion(agentId, {
 
 `latest` is resolved when each session is created, so pushing a version changes what new sessions run without republishing the agent. `{ type: "pinned", number: 3 }` always runs that version.
 
+## Requests a function sends
+
+Every HTTP request a function sends carries two headers naming what it runs for, on each redirect it follows too:
+
+| Header | Value |
+| --- | --- |
+| `subako-session-id` | The session's id. |
+| `subako-call-id` | The tool call's `call_id`, as the session's log names it. A character a header cannot carry as is -- a control, a space, `%`, or anything outside ASCII -- is percent-encoded. |
+
+A function cannot set a `subako-*` header: a request that sets one fails without being sent. Anyone can send these headers, so on their own they prove nothing. A request that also carries a credential from one of the session's [vaults](/workspace/vaults), one you gave only to Subako, came from Subako, and so did its `subako-*` headers. That holds while the API it reaches never answers with the credential: a function reads what the API answers.
+
 ## Platform packages
 
 The deployment ships packages of its own, the same in every workspace. `platform` lists each with its manifest, and a grant names one by its name rather than an id:

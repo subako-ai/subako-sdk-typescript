@@ -724,6 +724,8 @@ export const postSessionEvent = <ThrowOnError extends boolean = false>(options: 
  * The stream stays open across idle stretches -- a keep-alive comment holds the connection while nothing happens -- so one connection spans a session's whole life rather than a single run. With no position named it starts at the live head, fixed before the response begins; a client that wants history pages the events route newest-first and deduplicates on seq against what the tail delivers.
  *
  * With `deltas=true` the stream also carries `delta` frames: a model's output as it is produced, one `SessionDeltaBody` each, with no `id`. Deltas are never stored and may be lost; each previews one target until the event that ends it lands -- for a model call, the `message_assistant` with the same `model_call_id` -- or a `discard` frame says it never will. A reader joining mid-target first receives the frames that target sent so far.
+ *
+ * An open stream outlives the token that opened it, but not the access behind it: about once a minute it checks the credential again as authentication would, except for its expiry, together with session.read -- the access token and its login not revoked and its member still able to read the session, the key not revoked or expired, the session token not revoked and its minter still standing (a member who still sees the workspace, a key still live). When that no longer holds, the stream sends one `access_revoked` frame, with no `id` and no `data`, and ends; a reconnect with the same credential would be refused, so a client stops there. A stream whose credential could not be checked for a few minutes ends without that frame, and a reconnect is authenticated afresh.
  */
 export const streamSessionEvents = <ThrowOnError extends boolean = false>(options: Options<StreamSessionEventsData, ThrowOnError, StreamSessionEventsResponse>): Promise<ServerSentEventsResult<StreamSessionEventsResponses>> => (options.client ?? client).sse.get<StreamSessionEventsResponses, StreamSessionEventsErrors, ThrowOnError>({
   security: [{ scheme: 'bearer', type: 'http' }],
@@ -1031,7 +1033,7 @@ export const listCredentials = <ThrowOnError extends boolean = false>(options: O
 /**
  * Add a credential
  *
- * The payload is sealed on the way in and is never returned by any route. An `mcp` credential targets its server's URL and is `oauth` or `static_bearer`; an `http` one is sent to one or more origins (`https://host[:port]`, nothing past it) and is `header` here, a list of headers sent with every request to them. An `oauth` `http` credential is connected through the OAuth route instead.
+ * The payload is sealed on the way in and is never returned by any route. An `mcp` credential targets its server's URL and is `oauth` or `static_bearer`; an `http` one is sent to one or more origins (`https://host[:port]`, nothing past it) and is `header`, a list of headers sent with every request to them, or `oauth`, a token already issued to a workspace OAuth client, which refreshes it as a credential connected through the OAuth route is refreshed.
  */
 export const addCredential = <ThrowOnError extends boolean = false>(options: Options<AddCredentialData, ThrowOnError>): RequestResult<AddCredentialResponses, AddCredentialErrors, ThrowOnError> => (options.client ?? client).post<AddCredentialResponses, AddCredentialErrors, ThrowOnError>({
   security: [{ scheme: 'bearer', type: 'http' }],

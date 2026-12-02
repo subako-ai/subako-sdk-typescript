@@ -6126,7 +6126,7 @@
           "sessions"
         ],
         "summary": "Stream session events",
-        "description": "The same log as a live tail, framed as server-sent events: one event per row, `id` the seq, `event` the wire `type`, and `data` the same `SessionEventBody` the paged read renders.\n\nThe stream stays open across idle stretches -- a keep-alive comment holds the connection while nothing happens -- so one connection spans a session's whole life rather than a single run. With no position named it starts at the live head, fixed before the response begins; a client that wants history pages the events route newest-first and deduplicates on seq against what the tail delivers.\n\nWith `deltas=true` the stream also carries `delta` frames: a model's output as it is produced, one `SessionDeltaBody` each, with no `id`. Deltas are never stored and may be lost; each previews one target until the event that ends it lands -- for a model call, the `message_assistant` with the same `model_call_id` -- or a `discard` frame says it never will. A reader joining mid-target first receives the frames that target sent so far.",
+        "description": "The same log as a live tail, framed as server-sent events: one event per row, `id` the seq, `event` the wire `type`, and `data` the same `SessionEventBody` the paged read renders.\n\nThe stream stays open across idle stretches -- a keep-alive comment holds the connection while nothing happens -- so one connection spans a session's whole life rather than a single run. With no position named it starts at the live head, fixed before the response begins; a client that wants history pages the events route newest-first and deduplicates on seq against what the tail delivers.\n\nWith `deltas=true` the stream also carries `delta` frames: a model's output as it is produced, one `SessionDeltaBody` each, with no `id`. Deltas are never stored and may be lost; each previews one target until the event that ends it lands -- for a model call, the `message_assistant` with the same `model_call_id` -- or a `discard` frame says it never will. A reader joining mid-target first receives the frames that target sent so far.\n\nAn open stream outlives the token that opened it, but not the access behind it: about once a minute it checks the credential again as authentication would, except for its expiry, together with session.read -- the access token and its login not revoked and its member still able to read the session, the key not revoked or expired, the session token not revoked and its minter still standing (a member who still sees the workspace, a key still live). When that no longer holds, the stream sends one `access_revoked` frame, with no `id` and no `data`, and ends; a reconnect with the same credential would be refused, so a client stops there. A stream whose credential could not be checked for a few minutes ends without that frame, and a reconnect is authenticated afresh.",
         "operationId": "stream_session_events",
         "parameters": [
           {
@@ -9068,7 +9068,7 @@
           "vaults"
         ],
         "summary": "Add a credential",
-        "description": "The payload is sealed on the way in and is never returned by any route. An `mcp` credential targets its server's URL and is `oauth` or `static_bearer`; an `http` one is sent to one or more origins (`https://host[:port]`, nothing past it) and is `header` here, a list of headers sent with every request to them. An `oauth` `http` credential is connected through the OAuth route instead.",
+        "description": "The payload is sealed on the way in and is never returned by any route. An `mcp` credential targets its server's URL and is `oauth` or `static_bearer`; an `http` one is sent to one or more origins (`https://host[:port]`, nothing past it) and is `header`, a list of headers sent with every request to them, or `oauth`, a token already issued to a workspace OAuth client, which refreshes it as a credential connected through the OAuth route is refreshed.",
         "operationId": "add_credential",
         "parameters": [
           {
@@ -9123,7 +9123,7 @@
             }
           },
           "400": {
-            "description": "Malformed body, including an auth scheme the protocol does not take; a header or an origin named twice; or an `http` origin that is not one, or one the deployment's network policy does not reach.",
+            "description": "Malformed body, including an auth scheme the protocol does not take; a header or an origin named twice; an `http` origin that is not one, or one the deployment's network policy does not reach; or an `expires_at` that is not RFC 3339.",
             "content": {
               "application/json": {
                 "schema": {
@@ -9153,7 +9153,7 @@
             }
           },
           "404": {
-            "description": "No such vault, or the caller cannot see it.",
+            "description": "No such vault, or the caller cannot see it; or no OAuth client `oauth_client_id` names in the vault's workspace.",
             "content": {
               "application/json": {
                 "schema": {
@@ -14731,7 +14731,7 @@
                   "null"
                 ],
                 "format": "uuid",
-                "description": "The workspace OAuth client an `oauth` credential was connected\nthrough; null for a `header` one."
+                "description": "The workspace OAuth client an `oauth` credential's token was\nissued to; null for a `header` one."
               },
               "origins": {
                 "type": "array",
@@ -14801,7 +14801,7 @@
         "properties": {
           "name": {
             "type": "string",
-            "description": "An HTTP token, compared without regard to case and stored in\nlowercase. A header the client or a proxy owns (`host`,\n`content-length`, `transfer-encoding`, `connection`, `keep-alive`,\n`te`, `trailer`, `upgrade`, `proxy-*`) is refused.",
+            "description": "An HTTP token, compared without regard to case and stored in\nlowercase. A header the client or a proxy owns (`host`,\n`content-length`, `transfer-encoding`, `connection`, `keep-alive`,\n`te`, `trailer`, `upgrade`, `proxy-*`) is refused, as is any\n`subako-*`, which Subako sends on a function's requests itself.",
             "maxLength": 256,
             "minLength": 1
           },
@@ -15638,9 +15638,72 @@
                 "minItems": 1
               }
             }
+          },
+          {
+            "type": "object",
+            "description": "A token already issued to a workspace OAuth client. With a refresh\ntoken, Core renews it through that client ahead of its expiry, and\nwhenever an API answers it with 401 during a function call.",
+            "required": [
+              "oauth_client_id",
+              "access_token",
+              "auth_scheme"
+            ],
+            "properties": {
+              "access_token": {
+                "type": "string"
+              },
+              "auth_scheme": {
+                "type": "string",
+                "enum": [
+                  "oauth"
+                ]
+              },
+              "expires_at": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time",
+                "description": "When the access token lapses, in RFC 3339. With it, Core\nrefreshes the token before a function call it would lapse during.\nWithout it, the token is refreshed only after an API answers it\nwith 401."
+              },
+              "oauth_client_id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "The workspace OAuth client the token was issued to, in the vault's\nown workspace."
+              },
+              "refresh": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/HttpRefreshBody",
+                    "description": "The refresh token Core presents, through `oauth_client_id`, to\nrenew the access token. Without it, the token is sent until an\nAPI refuses it, and the credential must then be replaced."
+                  }
+                ]
+              }
+            }
           }
         ],
-        "description": "How an `http` credential authenticates: headers sent with every request\nto its origin."
+        "description": "How an `http` credential authenticates: headers sent with every request\nto its origins, or an OAuth token sent to them as `authorization: Bearer`."
+      },
+      "HttpRefreshBody": {
+        "type": "object",
+        "description": "What the client an `http` credential's token was issued to presents to\nrefresh it.",
+        "required": [
+          "refresh_token"
+        ],
+        "properties": {
+          "refresh_token": {
+            "type": "string"
+          },
+          "scope": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The scope a refresh asks for; without it, the provider decides."
+          }
+        }
       },
       "HttpSchemeBody": {
         "type": "string",
@@ -16213,7 +16276,9 @@
                 "type": [
                   "string",
                   "null"
-                ]
+                ],
+                "format": "date-time",
+                "description": "When the access token lapses, in RFC 3339. With it, the token is\nrefreshed ahead of it; without it, once the server refuses it."
               },
               "refresh": {
                 "oneOf": [

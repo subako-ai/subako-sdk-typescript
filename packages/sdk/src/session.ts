@@ -1,5 +1,5 @@
 import { type Core, isFinalRefusal, type RequestOptions, sleep } from "./core.js";
-import { NotFoundError, SubakoConnectionError, SubakoError } from "./errors.js";
+import { AccessRevokedError, NotFoundError, SubakoConnectionError, SubakoError } from "./errors.js";
 import {
 	EMPTY_LIVE,
 	EMPTY_TRANSCRIPT,
@@ -88,6 +88,9 @@ const LINE = /\r\n|\r|\n/;
 /** The SSE event name a delta frame carries. */
 // CODESYNC(delta-event-name)
 const DELTA_EVENT = "delta";
+/** The SSE event name of the frame that ends a stream whose credential no longer reaches the session. */
+// CODESYNC(access-revoked-event-name)
+const ACCESS_REVOKED_EVENT = "access_revoked";
 
 type Frame =
 	| { readonly kind: "event"; readonly data: string }
@@ -95,7 +98,9 @@ type Frame =
 	| { readonly kind: "delta"; readonly data: string }
 	/** An `id` with no `data`: the stream's own cursor, which the server opens with. */
 	| { readonly kind: "cursor"; readonly seq: number }
-	| { readonly kind: "retry"; readonly ms: number };
+	| { readonly kind: "retry"; readonly ms: number }
+	/** The server's last frame: the credential no longer reaches the session, so no reconnect would be let in. */
+	| { readonly kind: "revoked" };
 
 /** Parses `text/event-stream` framing: comments, multi-line data, `id:`, and `retry:`. */
 async function* readFrames(body: ReadableStream<Uint8Array>): AsyncGenerator<Frame> {
@@ -123,6 +128,8 @@ async function* readFrames(body: ReadableStream<Uint8Array>): AsyncGenerator<Fra
 				if (line === "") {
 					if (data.length > 0) {
 						yield { kind: name === DELTA_EVENT ? "delta" : "event", data: data.join("\n") };
+					} else if (name === ACCESS_REVOKED_EVENT) {
+						yield { kind: "revoked" };
 					} else if (id !== undefined && /^\d+$/.test(id)) {
 						yield { kind: "cursor", seq: Number(id) };
 					}
@@ -620,13 +627,16 @@ export class SessionConnection implements AsyncIterable<api.SessionEventBody> {
 							this.#reconnects = 0;
 							this.#deliver(parseFrame<api.SessionEventBody>(frame.data));
 							break;
+						case "revoked":
+							throw new AccessRevokedError();
 						// COVERAGE(never): a frame has no other kind, which `satisfies never` proves.
 						default:
 							frame satisfies never;
 					}
 				}
 			} catch (error) {
-				// A frame that is not an event is a server bug; reconnecting would only meet it again.
+				// A frame that is not an event is a server bug, and a revoked credential a refusal;
+				// reconnecting would only meet either again.
 				if (error instanceof SubakoError) {
 					throw error;
 				}

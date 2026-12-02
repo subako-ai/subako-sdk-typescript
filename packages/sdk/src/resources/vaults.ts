@@ -46,7 +46,15 @@ export class Vaults {
 		return this.core.page(api.listCredentials, { path: { vault_id: vaultId }, query: params }, BY_ID, options);
 	}
 
-	/** Adds a credential to a vault. */
+	/**
+	 * Adds a credential to a vault. An `http` one is sent to its `origins` as the headers it is
+	 * given, or as an OAuth token already issued to the workspace OAuth client `oauth_client_id`
+	 * names, sent as `authorization: Bearer`. Given a `refresh_token`, Core renews the token through
+	 * that client, as it renews one {@link Vaults.completeOAuth} stored: before a function call it
+	 * would lapse during, when `expires_at` says so, and whenever an API answers it with 401 during a
+	 * call, sending the refused request again. Without a `refresh_token`, the token is sent until an
+	 * API refuses it, and the credential must then be replaced.
+	 */
 	addCredential(vaultId: string, params: api.AddCredentialBody, options?: RequestOptions) {
 		return this.core.call(api.addCredential, { path: { vault_id: vaultId }, body: params }, options);
 	}

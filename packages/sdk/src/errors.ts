@@ -36,6 +36,17 @@ export class ForbiddenError extends SubakoError {
 	override readonly code = ErrorCode.FORBIDDEN;
 }
 
+/**
+ * An open session stream ended because the credential it was opened with no
+ * longer reaches the session. A reconnect with the same credential would be
+ * refused, so a reader stops here.
+ */
+export class AccessRevokedError extends ForbiddenError {
+	constructor(message = "the credential no longer reaches this session") {
+		super(message, { status: 403 });
+	}
+}
+
 /** No such resource, or the caller cannot see it. */
 export class NotFoundError extends SubakoError {
 	override readonly code = ErrorCode.NOT_FOUND;

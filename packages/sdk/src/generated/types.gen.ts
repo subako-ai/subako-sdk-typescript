@@ -1202,8 +1202,8 @@ export type CredentialBody = {
   headers: Array<CredentialHeaderNameBody>;
   id: string;
   /**
-   * The workspace OAuth client an `oauth` credential was connected
-   * through; null for a `header` one.
+   * The workspace OAuth client an `oauth` credential's token was
+   * issued to; null for a `header` one.
    */
   oauth_client_id: string | null;
   /**
@@ -1250,7 +1250,8 @@ export type CredentialHeaderBody = {
    * An HTTP token, compared without regard to case and stored in
    * lowercase. A header the client or a proxy owns (`host`,
    * `content-length`, `transfer-encoding`, `connection`, `keep-alive`,
-   * `te`, `trailer`, `upgrade`, `proxy-*`) is refused.
+   * `te`, `trailer`, `upgrade`, `proxy-*`) is refused, as is any
+   * `subako-*`, which Subako sends on a function's requests itself.
    */
   name: string;
   /**
@@ -1655,7 +1656,7 @@ export type HttpOriginBody = string;
 
 /**
  * How an `http` credential authenticates: headers sent with every request
- * to its origin.
+ * to its origins, or an OAuth token sent to them as `authorization: Bearer`.
  */
 export type HttpPayloadBody = {
   auth_scheme: 'header';
@@ -1663,6 +1664,34 @@ export type HttpPayloadBody = {
    * Each name at most once.
    */
   headers: Array<CredentialHeaderBody>;
+} | {
+  access_token: string;
+  auth_scheme: 'oauth';
+  /**
+   * When the access token lapses, in RFC 3339. With it, Core
+   * refreshes the token before a function call it would lapse during.
+   * Without it, the token is refreshed only after an API answers it
+   * with 401.
+   */
+  expires_at?: string | null;
+  /**
+   * The workspace OAuth client the token was issued to, in the vault's
+   * own workspace.
+   */
+  oauth_client_id: string;
+  refresh?: null | HttpRefreshBody;
+};
+
+/**
+ * What the client an `http` credential's token was issued to presents to
+ * refresh it.
+ */
+export type HttpRefreshBody = {
+  refresh_token: string;
+  /**
+   * The scope a refresh asks for; without it, the provider decides.
+   */
+  scope?: string | null;
 };
 
 /**
@@ -2045,6 +2074,10 @@ export type McpGrantBody = {
 export type McpPayloadBody = {
   access_token: string;
   auth_scheme: 'oauth';
+  /**
+   * When the access token lapses, in RFC 3339. With it, the token is
+   * refreshed ahead of it; without it, once the server refuses it.
+   */
   expires_at?: string | null;
   refresh?: null | RefreshBlockBody;
 } | {
@@ -9225,7 +9258,7 @@ export type AddCredentialData = {
 
 export type AddCredentialErrors = {
   /**
-   * Malformed body, including an auth scheme the protocol does not take; a header or an origin named twice; or an `http` origin that is not one, or one the deployment's network policy does not reach.
+   * Malformed body, including an auth scheme the protocol does not take; a header or an origin named twice; an `http` origin that is not one, or one the deployment's network policy does not reach; or an `expires_at` that is not RFC 3339.
    */
   400: ErrorBody;
   /**
@@ -9237,7 +9270,7 @@ export type AddCredentialErrors = {
    */
   403: ErrorBody;
   /**
-   * No such vault, or the caller cannot see it.
+   * No such vault, or the caller cannot see it; or no OAuth client `oauth_client_id` names in the vault's workspace.
    */
   404: ErrorBody;
   /**

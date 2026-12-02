@@ -2,6 +2,8 @@ import { getEventListeners } from "node:events";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	type ConnectionStatus,
+	AccessRevokedError,
+	ForbiddenError,
 	NotFoundError,
 	type SessionConnection,
 	type SessionEventBody,
@@ -423,6 +425,20 @@ describe("the session connection, reconnecting", () => {
 		expect(connection.state.status).toBe("failed");
 		expect(connection.state.error).toBeInstanceOf(UnauthorizedError);
 		expect(http.calls).toHaveLength(2);
+	});
+
+	it("fails without reconnecting when the server says the credential no longer reaches the session", async () => {
+		const http = stubFetch(() => sse([userEvent(1), "event: access_revoked\n\n"]));
+		const client = testClient({ fetch: http.fetch });
+		const connection = client.sessions.connect("s1");
+
+		const error = await drain(connection).catch((e: unknown) => e);
+		expect(error).toBeInstanceOf(AccessRevokedError);
+		expect(error).toBeInstanceOf(ForbiddenError);
+		expect((error as AccessRevokedError).status).toBe(403);
+		expect(seqs(connection)).toEqual([1]);
+		expect(connection.state.status).toBe("failed");
+		expect(http.calls).toHaveLength(1);
 	});
 
 	it("does not retry a reconnect on its own; the loop's backoff is the retry", async () => {
